@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>Drone Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:    #0a0d12; --bg2: #0f1319; --bg3: #151b24;
+    --border:#1e2a38; --border2:#243040;
+    --text:  #c8d8e8; --muted:#4a6070;
+    --accent:#00d4ff; --danger:#ff3b5c; --warn:#ffaa00; --ok:#00e676;
+    --mono:  'Share Tech Mono', monospace;
+    --sans:  'Barlow', sans-serif;
+    --cond:  'Barlow Condensed', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow-x: hidden; }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  }
+  .shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; border-bottom: 1px solid var(--border);
+    background: var(--bg2); position: sticky; top: 0; z-index: 100; height: 52px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon {
+    width: 26px; height: 26px; border: 1.5px solid var(--accent);
+    border-radius: 4px; display: grid; place-items: center;
+    animation: pulse-border 3s ease-in-out infinite;
+  }
+  @keyframes pulse-border {
+    0%,100% { border-color: var(--accent); box-shadow: 0 0 6px rgba(0,212,255,0.3); }
+    50%      { border-color: rgba(0,212,255,0.4); box-shadow: none; }
+  }
+  .logo-icon svg { width: 13px; height: 13px; }
+  .logo-text { font-family: var(--cond); font-size: 14px; font-weight: 700; letter-spacing: 0.12em; color: #fff; }
+  .logo-sub  { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .clock { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .status-pill {
+    font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
+    padding: 3px 8px; border-radius: 2px; border: 1px solid; transition: all 0.3s;
+  }
+  .status-pill.running { color: var(--ok); border-color: var(--ok); background: rgba(0,230,118,0.08); }
+  .status-pill.stopped { color: var(--muted); border-color: var(--border2); }
+
+  /* MAIN */
+  main { padding: 12px 20px; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+
+  /* STAT CARDS */
+  .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); padding: 8px 12px; position: relative; overflow: hidden; }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .stat-card.total::before  { background: var(--accent); }
+  .stat-card.drone::before  { background: var(--danger); }
+  .stat-card.aman::before   { background: var(--ok); }
+  .stat-card.persen::before { background: var(--warn); }
+  .stat-label { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.12em; margin-bottom: 2px; }
+  .stat-val   { font-family: var(--cond); font-size: 24px; font-weight: 700; line-height: 1; }
+  .stat-card.total  .stat-val { color: var(--accent); }
+  .stat-card.drone  .stat-val { color: var(--danger); }
+  .stat-card.aman   .stat-val { color: var(--ok); }
+  .stat-card.persen .stat-val { color: var(--warn); }
+  .stat-unit { font-family: var(--mono); font-size: 8px; color: var(--muted); margin-top: 2px; }
+
+  /* MID ROW */
+  .mid-row-compact { display: grid; grid-template-columns: 1fr 280px; gap: 12px; align-items: stretch; }
+  .panel { background: var(--bg2); border: 1px solid var(--border); padding: 10px 12px; }
+  .panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .panel-title { font-family: var(--cond); font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: var(--text); }
+  .panel-tag { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+
+  /* CHART */
+  .chart-wrapper { height: 130px; width: 100%; margin-bottom: 8px; }
+  canvas#conf-chart { max-height: 130px; width: 100%; }
+
+  /* CONTROLS */
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .btn {
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
+    padding: 4px 10px; border: 1px solid; background: transparent;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-scan  { color: var(--accent); border-color: var(--accent); }
+  .btn-scan:hover:not(:disabled)  { background: rgba(0,212,255,0.1); }
+  .btn-start { color: var(--ok); border-color: var(--ok); }
+  .btn-start:hover:not(:disabled) { background: rgba(0,230,118,0.1); }
+  .btn-stop  { color: var(--danger); border-color: var(--danger); }
+  .btn-stop:hover:not(:disabled)  { background: rgba(255,59,92,0.1); }
+  .btn-reset { color: var(--muted); border-color: var(--border2); }
+  .btn-reset:hover:not(:disabled) { color: var(--text); background: var(--bg3); }
+
+  /* LAST SCAN */
+  .last-scan { border: 1px solid var(--border2); padding: 8px; font-family: var(--mono); font-size: 10px; }
+  .ls-row  { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid var(--border); }
+  .ls-row:last-child { border-bottom: none; }
+  .ls-key  { color: var(--muted); }
+  .ls-val  { color: var(--text); }
+  .ls-drone { color: var(--danger); font-weight: 600; }
+  .ls-aman  { color: var(--ok); }
+
+  /* FREQ METER */
+  .freq-meter { margin-top: 10px; }
+  .freq-label { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 4px; }
+  .freq-track { height: 5px; background: var(--bg3); border: 1px solid var(--border); position: relative; overflow: hidden; }
+  .freq-fill { height: 100%; transition: width 0.5s ease; background: var(--accent); }
+
+  /* LOG TABLE */
+  .log-panel { background: var(--bg2); border: 1px solid var(--border); padding: 10px 12px; }
+  .log-wrap { overflow-x: auto; max-height: 380px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 10px; }
+  thead th {
+    text-align: left; padding: 6px 8px; color: var(--muted);
+    letter-spacing: 0.1em; border-bottom: 1px solid var(--border2);
+    font-weight: 400; position: sticky; top: 0; background: var(--bg2);
+  }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  tbody tr:hover { background: var(--bg3); }
+  tbody td { padding: 6px 8px; color: var(--text); }
+  .badge-drone {
+    display: inline-block; padding: 2px 6px; font-size: 9px;
+    background: rgba(255,59,92,0.15); color: var(--danger);
+    border: 1px solid rgba(255,59,92,0.3); letter-spacing: 0.08em;
+  }
+  .badge-aman {
+    display: inline-block; padding: 2px 6px; font-size: 9px;
+    background: rgba(0,230,118,0.1); color: var(--ok);
+    border: 1px solid rgba(0,230,118,0.25); letter-spacing: 0.08em;
+  }
+  .conf-bar-inline { display: inline-flex; align-items: center; gap: 5px; }
+  .conf-track-sm { width: 45px; height: 4px; background: var(--bg3); display: inline-block; }
+  .conf-fill-sm  { height: 100%; display: block; transition: width 0.3s; }
+
+  /* ALERT FLASH */
+  .alert-flash {
+    display: none; position: fixed; top: 68px; right: 20px; z-index: 999;
+    background: var(--bg2); border: 1px solid var(--danger);
+    padding: 10px 16px; font-family: var(--mono); font-size: 11px;
+    color: var(--danger); box-shadow: 0 0 20px rgba(255,59,92,0.2);
+    animation: slide-in 0.3s ease;
+  }
+  @keyframes slide-in { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  .alert-flash.show { display: block; }
+
+  /* ERROR BANNER */
+  .err-banner {
+    display: none; background: rgba(255,59,92,0.1); border: 1px solid var(--danger);
+    padding: 8px 14px; font-family: var(--mono); font-size: 10px; color: var(--danger);
+    margin-bottom: 8px;
+  }
+  .err-banner.show { display: block; }
+
+  @media (max-width: 780px) {
+    .mid-row-compact { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: 1fr 1fr; }
+    main { padding: 10px 16px; }
+  }
+  @media (max-width: 480px) {
+    .stats-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 14 14" fill="none" stroke="#00d4ff" stroke-width="1.5">
+        <circle cx="7" cy="7" r="3"/>
+        <path d="M7 1v2M7 11v2M1 7h2M11 7h2"/>
+        <circle cx="7" cy="7" r="6" stroke-opacity="0.3"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">DRONE DETECTION SYSTEM</div>
+      <div class="logo-sub">RF SIGNAL ANALYSIS — FLASK BACKEND</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="status-pill stopped" id="status-pill">● STANDBY</div>
+  </div>
+</header>
+
+<main>
+  <div class="err-banner" id="err-banner">
+    ⚠ Tidak bisa terhubung ke server Flask — pastikan <code>python src/dashboard.py</code> sedang berjalan
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card total">
+      <div class="stat-label">TOTAL SCAN</div>
+      <div class="stat-val" id="s-total">0</div>
+      <div class="stat-unit">sinyal dianalisis</div>
+    </div>
+    <div class="stat-card drone">
+      <div class="stat-label">DRONE TERDETEKSI</div>
+      <div class="stat-val" id="s-drone">0</div>
+      <div class="stat-unit">objek mencurigakan</div>
+    </div>
+    <div class="stat-card aman">
+      <div class="stat-label">SINYAL AMAN</div>
+      <div class="stat-val" id="s-aman">0</div>
+      <div class="stat-unit">non-drone</div>
+    </div>
+    <div class="stat-card persen">
+      <div class="stat-label">DETECTION RATE</div>
+      <div class="stat-val" id="s-persen">0<span style="font-size:16px">%</span></div>
+      <div class="stat-unit">dari total scan</div>
+    </div>
+  </div>
+
+  <div class="mid-row-compact">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">CONFIDENCE HISTORY</span>
+        <span class="panel-tag" id="scan-count">0 pts</span>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="conf-chart" width="400" height="130" style="width:100%;height:130px"></canvas>
+      </div>
+      <div class="controls">
+        <button class="btn btn-scan"  id="btn-scan"  onclick="scanSekali()">▶ SCAN SEKALI</button>
+        <button class="btn btn-start" id="btn-start" onclick="mulaiMonitor()">⬤ MULAI AUTO</button>
+        <button class="btn btn-stop"  id="btn-stop"  onclick="stopMonitor()">■ STOP</button>
+        <button class="btn btn-reset" id="btn-reset" onclick="resetData()">↺ RESET</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">LAST SCAN</span>
+        <span class="panel-tag" id="last-time">--:--:--</span>
+      </div>
+      <div class="last-scan" id="last-scan-box">
+        <div class="ls-row"><span class="ls-key">STATUS</span><span class="ls-val">—</span></div>
+        <div class="ls-row"><span class="ls-key">FREQ</span><span class="ls-val">—</span></div>
+        <div class="ls-row"><span class="ls-key">AMP</span><span class="ls-val">—</span></div>
+        <div class="ls-row"><span class="ls-key">BURST</span><span class="ls-val">—</span></div>
+        <div class="ls-row"><span class="ls-key">CONF</span><span class="ls-val">—</span></div>
+      </div>
+      <div class="freq-meter">
+        <div class="freq-label">FREKUENSI METER (2.4–5.8 GHz)</div>
+        <div class="freq-track">
+          <div class="freq-fill" id="freq-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="log-panel">
+    <div class="panel-header">
+      <span class="panel-title">LOG DETEKSI</span>
+      <span class="panel-tag">REALTIME — MAX 100 ENTRI</span>
+    </div>
+    <div class="log-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>WAKTU</th><th>STATUS</th><th>FREKUENSI</th>
+            <th>AMPLITUDO</th><th>BURST</th><th>CONFIDENCE</th>
+          </tr>
+        </thead>
+        <tbody id="log-body">
+          <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px">
+            Belum ada data — tekan SCAN SEKALI atau MULAI AUTO
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+</div>
+
+<div class="alert-flash" id="alert-flash">⚠ DRONE TERDETEKSI</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── CLOCK ──
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('id-ID');
+}, 1000);
+document.getElementById('clock').textContent = new Date().toLocaleTimeString('id-ID');
+
+// ── CHART ──
+const chart = new Chart(document.getElementById('conf-chart').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Confidence', data: [],
+      borderColor: '#00d4ff', backgroundColor: 'rgba(0,212,255,0.06)',
+      borderWidth: 1.5, pointRadius: 2.5, pointBackgroundColor: [],
+      tension: 0.3, fill: true
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: true,
+    plugins: { legend: { display: false }, tooltip: { bodyFont: { size: 10 } } },
+    scales: {
+      x: { ticks: { color: '#4a6070', font: { size: 8, family: 'Share Tech Mono' }, maxRotation: 30 },
+           grid: { color: '#1e2a38' } },
+      y: { min: 0, max: 100,
+           ticks: { color: '#4a6070', font: { size: 8 }, callback: v => v + '%' },
+           grid: { color: '#1e2a38' } }
+    }
+  }
+});
+
+function tambahChart(waktu, conf, isDrone) {
+  const MAX = 20;
+  const ds = chart.data;
+  ds.labels.push(waktu.substring(0,5));
+  ds.datasets[0].data.push(conf);
+  ds.datasets[0].pointBackgroundColor.push(isDrone ? '#ff3b5c' : '#00e676');
+  if (ds.labels.length > MAX) {
+    ds.labels.shift();
+    ds.datasets[0].data.shift();
+    ds.datasets[0].pointBackgroundColor.shift();
+  }
+  chart.update();
+  document.getElementById('scan-count').textContent = ds.labels.length + ' pts';
+}
+
+// ── ERROR BANNER ──
+function showError(show) {
+  document.getElementById('err-banner').classList.toggle('show', show);
+}
+
+// ── ALERT FLASH ──
+let alertTimer;
+function showAlert() {
+  const el = document.getElementById('alert-flash');
+  el.classList.add('show');
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ── UPDATE STATS ──
+function updateStats(d) {
+  document.getElementById('s-total').textContent = d.total;
+  document.getElementById('s-drone').textContent = d.drone;
+  document.getElementById('s-aman').textContent  = d.aman;
+  document.getElementById('s-persen').innerHTML  = d.persen_drone + '<span style="font-size:16px">%</span>';
+}
+
+// ── UPDATE LAST SCAN ──
+function updateLastScan(d) {
+  document.getElementById('last-time').textContent = d.waktu;
+  const isDrone = d.terdeteksi;
+  document.getElementById('last-scan-box').innerHTML = `
+    <div class="ls-row"><span class="ls-key">STATUS</span>
+      <span class="${isDrone ? 'ls-drone' : 'ls-aman'}">${d.label}</span></div>
+    <div class="ls-row"><span class="ls-key">FREQ</span>
+      <span class="ls-val">${d.frekuensi} MHz</span></div>
+    <div class="ls-row"><span class="ls-key">AMP</span>
+      <span class="ls-val">${d.amplitudo} V</span></div>
+    <div class="ls-row"><span class="ls-key">BURST</span>
+      <span class="ls-val">${d.pola_burst ? 'YA' : 'TIDAK'}</span></div>
+    <div class="ls-row"><span class="ls-key">CONF</span>
+      <span class="ls-val">${d.confidence}%</span></div>`;
+  const pct = Math.min(100, Math.max(0, (d.frekuensi - 2400) / (5800 - 2400) * 100));
+  const fill = document.getElementById('freq-fill');
+  fill.style.width   = pct + '%';
+  fill.style.background = isDrone ? '#ff3b5c' : '#00d4ff';
+  tambahChart(d.waktu, d.confidence, isDrone);
+  if (isDrone) showAlert();
+}
+
+// ── UPDATE LOG TABLE ──
+function updateLog(rows) {
+  if (!rows.length) return;
+  document.getElementById('log-body').innerHTML = rows.map(d => {
+    const isDrone = d.terdeteksi;
+    const cc = isDrone ? '#ff3b5c' : '#00e676';
+    return `<tr>
+      <td>${d.waktu}</td>
+      <td><span class="${isDrone ? 'badge-drone' : 'badge-aman'}">${d.label}</span></td>
+      <td>${d.frekuensi} MHz</td>
+      <td>${d.amplitudo} V</td>
+      <td>${d.pola_burst ? 'Ya' : 'Tidak'}</td>
+      <td><div class="conf-bar-inline">
+        <div class="conf-track-sm"><div class="conf-fill-sm" style="width:${d.confidence}%;background:${cc}"></div></div>
+        <span style="color:${cc}">${d.confidence}%</span>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── API HELPERS ──
+async function apiFetch(url, method='GET') {
+  const resp = await fetch(url, { method });
+  if (!resp.ok) throw new Error(resp.status);
+  return resp.json();
+}
+
+async function refreshAll() {
+  try {
+    const [stats, log] = await Promise.all([
+      apiFetch('/api/stats'),
+      apiFetch('/api/log')
+    ]);
+    updateStats(stats);
+    if (log.length) updateLog(log);
+    showError(false);
+  } catch {
+    showError(true);
+  }
+}
+
+// ── ACTIONS — semua fetch ke Flask ──
+window.scanSekali = async function() {
+  const btn = document.getElementById('btn-scan');
+  btn.disabled = true;
+  try {
+    const d = await apiFetch('/api/scan', 'POST');
+    updateLastScan(d);
+    await refreshAll();
+    showError(false);
+  } catch {
+    showError(true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+window.mulaiMonitor = async function() {
+  try {
+    await apiFetch('/api/monitor/start', 'POST');
+    document.getElementById('status-pill').textContent = '● MONITORING';
+    document.getElementById('status-pill').className   = 'status-pill running';
+    showError(false);
+  } catch { showError(true); }
+};
+
+window.stopMonitor = async function() {
+  try {
+    await apiFetch('/api/monitor/stop', 'POST');
+    document.getElementById('status-pill').textContent = '● STANDBY';
+    document.getElementById('status-pill').className   = 'status-pill stopped';
+  } catch { showError(true); }
+};
+
+window.resetData = async function() {
+  try {
+    await apiFetch('/api/reset', 'POST');
+    await apiFetch('/api/monitor/stop', 'POST');
+    document.getElementById('status-pill').textContent = '● STANDBY';
+    document.getElementById('status-pill').className   = 'status-pill stopped';
+    chart.data.labels = [];
+    chart.data.datasets[0].data = [];
+    chart.data.datasets[0].pointBackgroundColor = [];
+    chart.update();
+    document.getElementById('scan-count').textContent = '0 pts';
+    document.getElementById('log-body').innerHTML =
+      '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px">Data direset</td></tr>';
+    await refreshAll();
+  } catch { showError(true); }
+};
+
+// ── POLLING — update log & stats saat monitoring aktif ──
+setInterval(async () => {
+  try {
+    const status = await apiFetch('/api/monitor/status');
+    if (status.running) {
+      const log = await apiFetch('/api/log');
+      if (log.length) {
+        updateLastScan(log[0]);
+        updateLog(log);
+      }
+      const stats = await apiFetch('/api/stats');
+      updateStats(stats);
+    }
+    showError(false);
+  } catch {
+    showError(true);
+  }
+}, 2500);
+</script>
+</body>
+</html>
